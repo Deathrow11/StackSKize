@@ -58,6 +58,8 @@ See [examples/stackskize.sk](examples/stackskize.sk) for more commands.
 
 - Items in the inventory of a player with a custom size carry extra data. Plugins that compare items exactly, such as some shops, may not see them as equal to plain items.
 - Giving more items than would fit as normal stacks still overflows, because they are only combined after they arrive.
+- In creative mode, the client splits stacks at 99 when you move them. No items are lost.
+- Clicks on big stacks can show the wrong count for a moment until the server corrects it, because the client only knows about 99.
 
 ## Building
 

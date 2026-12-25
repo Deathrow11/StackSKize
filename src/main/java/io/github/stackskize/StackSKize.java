@@ -10,6 +10,7 @@ import org.skriptlang.skript.registration.SyntaxRegistry;
 public final class StackSKize extends JavaPlugin {
 
     private static StackManager manager;
+    private boolean clientSafe;
 
     /** Only valid while the plugin is enabled; the Skript syntax classes use it. */
     public static StackManager manager() {
@@ -21,6 +22,8 @@ public final class StackSKize extends JavaPlugin {
         // Must happen before any world loads: big stacks already on disk are read through this limit.
         try {
             CodecPatcher.raiseLimit();
+            ClientLimit.patchNetwork();
+            clientSafe = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             getLogger().severe("Could not raise the server's 99 item limit: " + e);
         }
@@ -29,10 +32,10 @@ public final class StackSKize extends JavaPlugin {
     @Override
     public void onEnable() {
         int limit = StackManager.HARD_LIMIT;
-        if (!CodecPatcher.canSaveBigStacks()) {
+        if (!clientSafe || !CodecPatcher.canSaveBigStacks()) {
             limit = CodecPatcher.VANILLA_LIMIT;
-            getLogger().severe("This server version can't save stacks above 99, so StackSKize is capping stack "
-                    + "sizes at 99 to avoid losing items. Please report this with your server version.");
+            getLogger().severe("This server version can't handle stacks above 99, so StackSKize is capping stack "
+                    + "sizes at 99 to keep items safe. Please report this with your server version.");
         }
 
         manager = new StackManager(this, limit);

@@ -21,9 +21,9 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Keeps the items a player holds in line with that player's stack size.
@@ -41,12 +41,15 @@ public final class StackManager implements Listener {
     private final NamespacedKey sizeKey;
     private final NamespacedKey markKey;
     private final int limit;
-    private final Map<UUID, Integer> sizes = new HashMap<>();
+    private final Plugin plugin;
+    /** Also read from network threads. */
+    private final Map<UUID, Integer> sizes = new ConcurrentHashMap<>();
 
     StackManager(Plugin plugin, int limit) {
         this.sizeKey = new NamespacedKey(plugin, "size");
         this.markKey = new NamespacedKey(plugin, "original_max");
         this.limit = limit;
+        this.plugin = plugin;
     }
 
     // ---- player settings ----
@@ -73,11 +76,21 @@ public final class StackManager implements Listener {
         Integer size = player.getPersistentDataContainer().get(sizeKey, PersistentDataType.INTEGER);
         if (size != null)
             sizes.put(player.getUniqueId(), Math.min(size, limit));
+        try {
+            ClientLimit.watchCreative(player, this);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            plugin.getLogger().warning("Big stacks may not move properly in creative mode for " + player.getName() + ": " + e);
+        }
         update(player, false); // don't merge stacks the player had split on purpose
     }
 
     /** Leaves only values vanilla can read on stacks of up to 99, so those survive removing the plugin. */
     void unload(Player player) {
+        try {
+            ClientLimit.unwatch(player);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            plugin.getLogger().warning("Could not stop watching " + player.getName() + "'s connection: " + e);
+        }
         PlayerInventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack item = inventory.getItem(slot);
@@ -156,6 +169,13 @@ public final class StackManager implements Listener {
         }
         item.setData(DataComponentTypes.MAX_STACK_SIZE, wanted);
         return true;
+    }
+
+    /** Restores the limit of a marked item that came back from the client. */
+    void reapply(Player player, ItemStack item) {
+        Integer size = getSize(player);
+        if (size != null && !isEmpty(item) && isMarked(item))
+            apply(item, size);
     }
 
     private void restore(ItemStack item, int original) {
@@ -324,6 +344,17 @@ public final class StackManager implements Listener {
         ItemStack item = event.getCurrentItem();
         if (size != null && !isEmpty(item))
             apply(item, size);
+    }
+
+    /** A bundle's contents are part of the bundle item, so stacks above 99 in one would break clicking it. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBundle(InventoryClickEvent event) {
+        if (!event.getAction().name().endsWith("INTO_BUNDLE"))
+            return;
+        for (ItemStack item : new ItemStack[]{event.getCurrentItem(), event.getWhoClicked().getItemOnCursor()}) {
+            if (!isEmpty(item) && isMarked(item))
+                apply(item, null);
+        }
     }
 
     /** Restores items left in containers, so they work with hoppers, sorters and other players. */
