@@ -1,0 +1,23 @@
+# StackSKize examples
+
+command /stacksize1000:
+	trigger:
+		make stack size for player to 1000
+		send "You can now hold 1000 of an item per slot." to player
+
+command /stacksize <player> <integer>:
+	permission: stackskize.set
+	trigger:
+		set stack size of arg-1 to arg-2
+		send "Stack size of %arg-1% is now %stack size of arg-1%." to sender
+
+command /stackupgrade:
+	permission: stackskize.upgrade
+	trigger:
+		add 100 to stack size of player
+		send "Your stack size is now %stack size of player%." to player
+
+command /stackreset:
+	trigger:
+		reset stack size of player
+		send "Your stack size is back to normal." to player

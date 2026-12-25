@@ -1,0 +1,6 @@
+name: StackSKize
+version: "${version}"
+main: io.github.stackskize.StackSKize
+description: Skript addon for per-player stack sizes, past the vanilla limit of 99.
+api-version: "1.21.4"
+depend: [Skript]
