@@ -3,6 +3,7 @@ package io.github.stackskize;
 import ch.njol.skript.Skript;
 import ch.njol.skript.expressions.base.PropertyExpression;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.skriptlang.skript.registration.DefaultSyntaxInfos;
 import org.skriptlang.skript.registration.SyntaxInfo;
 import org.skriptlang.skript.registration.SyntaxRegistry;
 
@@ -42,6 +43,11 @@ public final class StackSKize extends JavaPlugin {
         SyntaxRegistry syntaxes = Skript.instance().registerAddon(StackSKize.class, getName()).syntaxRegistry();
         syntaxes.register(SyntaxRegistry.EFFECT,
                 SyntaxInfo.simple(EffStackSize.class, EffStackSize::new, EffStackSize.PATTERNS));
+        syntaxes.register(SyntaxRegistry.EFFECT,
+                SyntaxInfo.simple(EffStackItems.class, EffStackItems::new, EffStackItems.PATTERNS));
+        syntaxes.register(SyntaxRegistry.EXPRESSION,
+                DefaultSyntaxInfos.Expression.builder(ExprStackAmount.class, Long.class)
+                        .supplier(ExprStackAmount::new).addPatterns(ExprStackAmount.PATTERNS).build());
         syntaxes.register(SyntaxRegistry.EXPRESSION,
                 PropertyExpression.infoBuilder(ExprStackSize.class, Long.class, "stack[ ]size", "players", false)
                         .supplier(ExprStackSize::new).build());

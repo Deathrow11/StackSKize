@@ -31,6 +31,16 @@ Put the jar in `plugins/` next to Skript and restart the server.
 - The size is saved with the player, and can be from 1 to 1,000,000,000.
 - `stack size of player` is not set for players with normal stack sizes. Adding or removing starts from 64.
 
+### Items in scripts
+
+**Use these in shop and sell scripts.** Skript's own `remove {_n} of oak log from player` doesn't remove items from big stacks when the amount is a variable, so players could be paid and keep the items.
+
+| What | Skript |
+| --- | --- |
+| Take items | `stack take {_n} of oak log from player` |
+| Give items, also to a full inventory with room on a stack | `stack give {_n} of oak log to player` |
+| Same, but drop what doesn't fit | `stack give {_n} of oak log to player or drop` |
+| Count named items | `stack amount of diamond named "&bGem" for player` |
 See [examples/stackskize.sk](examples/stackskize.sk) for more commands.
 
 ## How it behaves

@@ -1,5 +1,6 @@
 package io.github.stackskize;
 
+import ch.njol.skript.aliases.ItemType;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -191,6 +192,79 @@ public final class StackManager implements Listener {
             item.setAmount(left);
     }
 
+    /**
+     * Gives an item, topping up the player's existing stacks first even when they have no empty slot.
+     *
+     * @param drop whether to drop what doesn't fit; otherwise it isn't given, like Skript's own give effect
+     */
+    public void give(Player player, ItemStack given, boolean drop) {
+        if (isEmpty(given))
+            return;
+        PlayerInventory inventory = player.getInventory();
+        ItemStack item = given.clone();
+        apply(item, getSize(player));
+        int max = item.getMaxStackSize();
+        int left = item.getAmount();
+        for (int slot = 0; slot < STORAGE_SLOTS && left > 0; slot++) {
+            ItemStack target = inventory.getItem(slot);
+            if (isEmpty(target) || target.getAmount() >= max || !target.isSimilar(item))
+                continue;
+            int moved = Math.min(left, max - target.getAmount());
+            target.setAmount(target.getAmount() + moved);
+            left -= moved;
+        }
+        for (int slot = 0; slot < STORAGE_SLOTS && left > 0; slot++) {
+            if (!isEmpty(inventory.getItem(slot)))
+                continue;
+            ItemStack part = item.clone();
+            part.setAmount(Math.min(left, max));
+            left -= part.getAmount();
+            inventory.setItem(slot, part);
+        }
+        if (drop && left > 0) {
+            item.setAmount(left);
+            player.getWorld().dropItem(player.getLocation(), item);
+        }
+    }
+
+    /** Takes up to the type's amount from the player, matching items the way Skript does. */
+    public void take(Player player, ItemType taken) {
+        PlayerInventory inventory = player.getInventory();
+        int left = taken.getAmount();
+        for (int slot = 0; slot < inventory.getSize() && left > 0; slot++) {
+            ItemStack item = inventory.getItem(slot);
+            if (isEmpty(item) || !matches(item, taken))
+                continue;
+            int removed = Math.min(left, item.getAmount());
+            left -= removed;
+            if (removed == item.getAmount())
+                inventory.setItem(slot, null);
+            else
+                item.setAmount(item.getAmount() - removed);
+        }
+    }
+
+    /** Counts the player's matching items, whether or not they are marked. */
+    public long count(Player player, ItemType type) {
+        long total = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (!isEmpty(item) && matches(item, type))
+                total += item.getAmount();
+        }
+        return total;
+    }
+    /** The same check, in the same direction, as Skript's 'amount of' expression. */
+    private boolean matches(ItemStack item, ItemType type) {
+        return new ItemType(unmarked(item)).isSimilar(type);
+    }
+
+    private ItemStack unmarked(ItemStack item) {
+        ItemStack copy = item.clone();
+        Integer original = copy.getPersistentDataContainer().get(markKey, PersistentDataType.INTEGER);
+        if (original != null)
+            restore(copy, original);
+        return copy;
+    }
     /** Splits a stack that is too big into empty slots. What doesn't fit stays put, so nothing is lost. */
     private void splitOverflow(Inventory inventory, int slots, ItemStack item, Integer size) {
         int max = item.getMaxStackSize();
