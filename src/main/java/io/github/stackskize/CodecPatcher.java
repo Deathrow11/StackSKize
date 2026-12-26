@@ -13,6 +13,7 @@ import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Minecraft refuses to save an item whose count or max_stack_size is outside 1-99, and an item that
@@ -31,10 +32,12 @@ final class CodecPatcher {
         Deque<Object> queue = new ArrayDeque<>();
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        Class<?> itemStack = Class.forName("net.minecraft.world.item.ItemStack");
-        for (Field field : itemStack.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && field.getType().getName().startsWith("com.mojang.serialization."))
-                add(queue, seen, read(field, null));
+        addItemCodecs(queue, seen, Class.forName("net.minecraft.world.item.ItemStack"));
+        try {
+            // Since 26.1, some stored items (such as those in chat text) use this instead, with its own limit.
+            addItemCodecs(queue, seen, Class.forName("net.minecraft.world.item.ItemStackTemplate"));
+        } catch (ClassNotFoundException e) {
+            // older versions use ItemStack everywhere
         }
         Class<?> components = Class.forName("net.minecraft.core.component.DataComponents");
         add(queue, seen, read(components.getDeclaredField("MAX_STACK_SIZE"), null));
@@ -46,6 +49,10 @@ final class CodecPatcher {
                     if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive())
                         continue;
                     Object value = read(field, owner);
+                    // Recursive codecs are only built when first used, so build them now to have something to patch.
+                    if (value instanceof Supplier<?> lazy && type.getName().startsWith("com.mojang.serialization.")
+                            && type.getSimpleName().startsWith("Recursive"))
+                        add(queue, seen, lazy.get());
                     // Fields of lambdas can't be written; the check is held by a normal class.
                     if (!type.isHidden() && isVanillaLimit(value))
                         field.set(owner, (Function<Integer, DataResult<Integer>>) CodecPatcher::check);
@@ -53,6 +60,13 @@ final class CodecPatcher {
                         add(queue, seen, value);
                 }
             }
+        }
+    }
+
+    private static void addItemCodecs(Deque<Object> queue, Set<Object> seen, Class<?> type) throws IllegalAccessException {
+        for (Field field : type.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) && field.getType().getName().startsWith("com.mojang.serialization."))
+                add(queue, seen, read(field, null));
         }
     }
 

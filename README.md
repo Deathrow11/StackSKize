@@ -10,10 +10,19 @@ command /stacksize1000:
 
 ## Requirements
 
-- Paper 1.21.11 and Skript 2.17.1. These are the versions it has been tested on. Other versions may work, but are untested.
-- Java 21 or newer
+Download the jar for your Minecraft version from the [releases](https://github.com/Deathrow11/StackSKize/releases):
 
-Put the jar in `plugins/` next to Skript and restart the server.
+| Paper | Jar | Skript | Java |
+| --- | --- | --- | --- |
+| 1.21.11 | `mc1.21.11` | 2.17.1 | 21 or newer |
+| 26.1.2 | `mc26.1` | 2.17.2 | 25 or newer |
+| 26.2 | `mc26.2` | 2.17.2 | 25 or newer |
+| 26.3 | `mc26.3` | 2.17.2 | 25 or newer |
+| 26.4, 26.4.1 | `mc26.4` | a version that supports 26.4 (2.17.2 does not) | 25 or newer |
+
+These are the versions it has been tested on. The 26.4 jar was tested with a development build of Skript, because no Skript release supports 26.4 yet.
+
+Put the jar in `plugins/` next to Skript and restart the server. When updating, delete the old StackSKize jar first.
 
 ## Syntax
 
@@ -67,4 +76,4 @@ See [examples/stackskize.sk](examples/stackskize.sk) for more commands.
 ./gradlew build
 ```
 
-The jar is written to `build/libs/`.
+This needs JDK 25 or newer, and writes one jar per Minecraft version to `build/libs/`.

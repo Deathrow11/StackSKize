@@ -12,6 +12,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.function.Function;
 
@@ -33,7 +34,8 @@ final class ClientLimit {
     }
 
     /** Caps max_stack_size wherever an item is written to a packet. */
-    private static void patchItems() throws ReflectiveOperationException {        Object type = Class.forName("net.minecraft.core.component.DataComponents").getField("MAX_STACK_SIZE").get(null);
+    private static void patchItems() throws ReflectiveOperationException {
+        Object type = Class.forName("net.minecraft.core.component.DataComponents").getField("MAX_STACK_SIZE").get(null);
         Field field = type.getClass().getDeclaredField("streamCodec");
         field.setAccessible(true);
         Object vanilla = field.get(type);
@@ -55,12 +57,11 @@ final class ClientLimit {
     @SuppressWarnings("unchecked")
     private static void patchChat() throws ReflectiveOperationException {
         Class<?> showItem = Class.forName("net.minecraft.network.chat.HoverEvent$ShowItem");
-        Class<?> nmsItem = Class.forName("net.minecraft.world.item.ItemStack");
-        Class<?> craftItem = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
         Method itemOf = showItem.getMethod("item");
-        Method toBukkit = craftItem.getMethod("asBukkitCopy", nmsItem);
-        Method toNms = craftItem.getMethod("asNMSCopy", ItemStack.class);
-        Constructor<?> create = showItem.getConstructor(nmsItem);
+        Class<?> hoverItem = itemOf.getReturnType(); // ItemStack, or ItemStackTemplate since 26.1
+        Method toBukkit = converter(hoverItem, "asBukkitCopy");
+        Method toNms = converter(ItemStack.class, hoverItem.getSimpleName().equals("ItemStack") ? "asNMSCopy" : "asTemplate");
+        Constructor<?> create = showItem.getConstructor(hoverItem);
         Function<Object, Object> capped = hover -> {
             try {
                 ItemStack item = (ItemStack) toBukkit.invoke(null, itemOf.invoke(hover));
@@ -94,8 +95,7 @@ final class ClientLimit {
     static void watchCreative(Player player, StackManager manager) throws ReflectiveOperationException {
         Channel channel = channel(player);
         Method itemOf = Class.forName(CREATIVE_PACKET).getMethod("itemStack");
-        Method mirror = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack")
-                .getMethod("asCraftMirror", Class.forName("net.minecraft.world.item.ItemStack"));
+        Method mirror = converter(itemOf.getReturnType(), "asBukkitMirror", "asCraftMirror"); // renamed in 26.3
         unwatch(channel);
         channel.pipeline().addBefore("packet_handler", HANDLER, new ChannelInboundHandlerAdapter() {
             @Override
@@ -107,7 +107,20 @@ final class ClientLimit {
         });
     }
 
-    static void unwatch(Player player) throws ReflectiveOperationException {
+    /** Finds the server's method for converting this kind of item. Its name and parameter vary by version. */
+    private static Method converter(Class<?> from, String... names) throws ReflectiveOperationException {
+        Class<?> craftItem = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
+        for (String name : names) {
+            for (Method method : craftItem.getMethods()) {
+                if (method.getName().equals(name) && Modifier.isStatic(method.getModifiers())
+                        && method.getParameterCount() == 1 && method.getParameterTypes()[0].isAssignableFrom(from))
+                    return method;
+            }
+        }
+        throw new NoSuchMethodException(String.join("/", names) + " for " + from.getName());
+    }
+
+    static void unwatch(Player player)throws ReflectiveOperationException {
         unwatch(channel(player));
     }
 
